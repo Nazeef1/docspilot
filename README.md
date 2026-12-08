@@ -14,6 +14,10 @@ DocsPilot crawls documentation sites and splits pages into heading-aware chunks.
           └► dense (bge-small, pgvector HNSW) ─────┴► RRF ─► cross-encoder ─► top-5 ─► LLM ─► answer [1][2]
 ```
 
+![DocsPilot answering "How do I add CORS to my app so my React frontend can call it?" with inline citations and the re-ranked sources](docs/img/ui.png)
+
+<sub>Screenshot of the local web UI. This run used `openai/gpt-oss-20b`; the default model is `openai/gpt-oss-120b`.</sub>
+
 ## Results
 
 Measured on the 70-question golden set (`evals/golden.yaml`) over the FastAPI documentation (150 pages, 2,878 chunks). These are retrieval metrics at k=5: a hit means a chunk from one of the question's relevant pages was retrieved.
@@ -37,18 +41,18 @@ Incremental indexing on the same corpus:
 
 Reproduce with `docspilot eval retrieval`.
 
-Answer quality, using `openai/gpt-oss-120b` on Groq as both generator and judge. The run covered 20 evenly spaced golden questions (`docspilot eval answers --modes hybrid_rerank --limit 20`):
+Answer quality, using `openai/gpt-oss-120b` on Groq as both generator and judge, on 20 evenly spaced golden questions (`docspilot eval answers --modes hybrid_rerank --limit 20`). The judge uses the RAGAS method: it breaks each answer into atomic statements and checks every statement against the retrieved sources.
 
-| metric | value |
-|---|---|
-| faithfulness (RAGAS method) | 0.752 |
-| answered | 95% (19 / 20) |
-| answers with citations | 100% |
-| a relevant page among the sources | 100% |
+| metric | first run | after the context fix |
+|---|---|---|
+| faithfulness, same 12 questions scored in both runs | 0.726 | **0.908** |
+| faithfulness, all scored questions | 0.752 (19 questions) | 0.915 (13 questions) |
+| answers with citations | 100% | 100% |
+| a relevant page among the sources | 100% | 100% |
 
-The judge breaks each answer into atomic statements and checks every statement against the retrieved sources. Reading the low-scoring answers showed one main cause. Retrieval sometimes returned only a section's short introduction, without the code example that follows it, and the model then filled in the example from its own knowledge. Short chunks are now sent to the model together with the next chunk of the same page (see Features).
+Reading the low-scoring answers from the first run showed one main cause. Retrieval sometimes returned only a section's short introduction, without the code example that follows it, and the model then filled in the example from its own knowledge. Short chunks are now sent to the model together with the next chunk of the same page (see Features). On the questions scored in both runs, the biggest gains were on HTTP Basic auth (0.00 → 1.00) and password login (0.10 → 1.00).
 
-A partial re-run with that change raised the two affected questions it reached: 0.50 → 0.83 and 0.25 → 0.50. None of the others got worse. The free tier's 200K tokens a day ran out before the full set finished, so the table above is the baseline from before the change. Re-run `docspilot eval answers` to measure the current configuration.
+The second run covers fewer questions because the free tier's 200K tokens a day ran out after 15; the remaining 5 are reported as skipped, not scored. Run `docspilot eval answers` with a paid key to cover all 70.
 
 ## Features
 
