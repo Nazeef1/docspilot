@@ -35,7 +35,20 @@ Incremental indexing on the same corpus:
 | re-crawl, nothing changed | 0 | 0 | 44 s (fetch + hash only) |
 | re-crawl after 22 pages changed | 22 | 1,317 (26 reused) | 5 min |
 
-Reproduce with `docspilot eval retrieval`. Answer faithfulness needs an LLM key. `docspilot eval answers` reports it with and without re-ranking (method below).
+Reproduce with `docspilot eval retrieval`.
+
+Answer quality, using `openai/gpt-oss-120b` on Groq as both generator and judge. The run covered 20 evenly spaced golden questions (`docspilot eval answers --modes hybrid_rerank --limit 20`):
+
+| metric | value |
+|---|---|
+| faithfulness (RAGAS method) | 0.752 |
+| answered | 95% (19 / 20) |
+| answers with citations | 100% |
+| a relevant page among the sources | 100% |
+
+The judge breaks each answer into atomic statements and checks every statement against the retrieved sources. Reading the low-scoring answers showed one main cause. Retrieval sometimes returned only a section's short introduction, without the code example that follows it, and the model then filled in the example from its own knowledge. Short chunks are now sent to the model together with the next chunk of the same page (see Features).
+
+A partial re-run with that change raised the two affected questions it reached: 0.50 → 0.83 and 0.25 → 0.50. None of the others got worse. The free tier's 200K tokens a day ran out before the full set finished, so the table above is the baseline from before the change. Re-run `docspilot eval answers` to measure the current configuration.
 
 ## Features
 
@@ -56,7 +69,7 @@ Reproduce with `docspilot eval retrieval`. Answer faithfulness needs an LLM key.
   - cross-encoder re-ranking (`ms-marco-MiniLM-L-6-v2`)
 
   All models run locally on CPU via ONNX (fastembed), so retrieval makes no API calls.
-- **Grounded answers with citations** (`docspilot/generator.py`). The model answers only from the numbered sources, in JSON validated by Pydantic, and output that fails to parse is retried. Citation markers are normalized (`[1, 2]` → `[1][2]`), invalid ones are dropped, and each citation links to `page#section`.
+- **Grounded answers with citations** (`docspilot/generator.py`). The model answers only from the numbered sources, in JSON validated by Pydantic, and output that fails to parse is retried. Citation markers are normalized (`[1, 2]` → `[1][2]`), invalid ones are dropped, and each citation links to `page#section`. Retrieval ranks small, focused chunks, but a short chunk (often a section intro) is sent to the model with the next chunk of its page, so it also sees the example that follows the intro (`DOCSPILOT_EXPAND_BELOW_CHARS`).
 - **Evaluation** (`docspilot/evals.py`):
   - retrieval: Recall@k, Hit@k and MRR@10 for each mode (an ablation)
   - answers: faithfulness, using the RAGAS method. An LLM judge extracts the atomic statements in an answer and checks each one against the retrieved context. Also reported: answer rate, citation rate and context hit rate.
@@ -97,7 +110,7 @@ DOCSPILOT_TEST_PG_URL=postgresql+psycopg://docspilot:docspilot@localhost:5434/do
 ```bash
 docspilot eval retrieval                                 # all four modes, k=5 (no LLM)
 docspilot eval answers --modes hybrid,hybrid_rerank      # faithfulness with and without re-ranking
-docspilot eval answers --limit 20 --sleep 2              # smaller run for free-tier rate limits
+docspilot eval answers --limit 20 --sleep 2              # 20 evenly spaced questions (free-tier rate limits)
 ```
 
 Reports go to `reports/*.json`, with per-question retrieved pages, answers, statements and verdicts.
@@ -140,7 +153,7 @@ Environment variables (see `docspilot/config.py`):
 |---|---|---|
 | `GROQ_API_KEY` / `DOCSPILOT_LLM_API_KEY` | | key for the LLM endpoint |
 | `DOCSPILOT_LLM_BASE_URL` | `https://api.groq.com/openai/v1` | any OpenAI-compatible endpoint |
-| `DOCSPILOT_LLM_MODEL` | `llama-3.3-70b-versatile` | |
+| `DOCSPILOT_LLM_MODEL` | `openai/gpt-oss-120b` | |
 | `DOCSPILOT_DATABASE_URL` | | PostgreSQL with pgvector (SQLite works for experiments) |
 | `DOCSPILOT_RETRIEVAL_MODE` | `hybrid_rerank` | `bm25`, `dense`, `hybrid`, `hybrid_rerank` |
 | `DOCSPILOT_TOP_K` | `5` | chunks passed to the LLM |
@@ -148,6 +161,8 @@ Environment variables (see `docspilot/config.py`):
 | `DOCSPILOT_RERANK_CANDIDATES` | `25` | fused candidates scored by the cross-encoder |
 | `DOCSPILOT_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | change together with `DOCSPILOT_EMBEDDING_DIM`, then `docspilot index --full` |
 | `DOCSPILOT_RERANKER` | `cross-encoder` | `none` disables re-ranking |
+| `DOCSPILOT_EXPAND_BELOW_CHARS` | `1200` | chunks shorter than this get the following chunk appended; `0` disables |
+| `DOCSPILOT_LLM_REASONING_EFFORT` | `low` | for reasoning models; empty for models without the option |
 | `DOCSPILOT_ADMIN_TOKEN` | | enables `POST /api/index` |
 
 ## Project layout

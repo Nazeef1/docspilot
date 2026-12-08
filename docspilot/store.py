@@ -394,6 +394,22 @@ class Store:
             rows = conn.execute(self._chunk_select().where(self.t["chunks"].c.id.in_(ids))).all()
         return {r.id: self._record(r) for r in rows}
 
+    def next_chunks(self, ids: list[int]) -> dict[int, ChunkRecord]:
+        """Map each chunk id to the chunk that follows it on the same page (if any)."""
+        if not ids:
+            return {}
+        c = self.t["chunks"]
+        base = c.alias("base")
+        stmt = (
+            self._chunk_select()
+            .add_columns(base.c.id.label("base_id"))
+            .join(base, (base.c.page_id == c.c.page_id) & (c.c.ord == base.c.ord + 1))
+            .where(base.c.id.in_(ids))
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(stmt).all()
+        return {r.base_id: self._record(r) for r in rows}
+
     def dense_search(self, query_vec: np.ndarray, k: int) -> list[tuple[int, float]]:
         """Return (chunk_id, cosine similarity) for the k nearest chunks."""
         q = np.asarray(query_vec, dtype=np.float32)

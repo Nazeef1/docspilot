@@ -24,11 +24,16 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("DOCSPILOT_LLM_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"),
     )
-    llm_model: str = "llama-3.3-70b-versatile"
+    llm_model: str = "openai/gpt-oss-120b"
     judge_model: str | None = None  # model used by the faithfulness judge; defaults to llm_model
     llm_temperature: float = 0.0
     llm_timeout_s: float = 60.0
-    max_answer_tokens: int = 1200
+    max_answer_tokens: int = 2000  # includes the hidden reasoning of reasoning models
+    # reasoning models (gpt-oss): low|medium|high; set to an empty string for models without the option
+    llm_reasoning_effort: str | None = "low"
+
+    def llm_extra_args(self) -> dict:
+        return {"reasoning_effort": self.llm_reasoning_effort} if self.llm_reasoning_effort else {}
 
     # Embeddings and re-ranking (local ONNX models via fastembed)
     embedder: str = "fastembed"  # "fastembed" or "hash" (tests / offline)
@@ -42,6 +47,8 @@ class Settings(BaseSettings):
     candidates_per_retriever: int = 40
     rerank_candidates: int = 25
     rerank_max_chars: int = 1000
+    # chunks shorter than this get the next chunk of the same page appended before generation (0 = off)
+    expand_below_chars: int = 1200
     top_k: int = 5
     rrf_k: int = 60
 

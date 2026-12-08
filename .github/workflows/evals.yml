@@ -17,8 +17,13 @@ on:
   workflow_dispatch:
     inputs:
       answers_limit:
-        description: "Questions for the answer eval (blank = all)"
+        description: "Questions for the answer eval (0 = all 70)"
         required: false
+        default: "20"
+      answers_modes:
+        description: "Retrieval modes for the answer eval"
+        required: false
+        default: "hybrid_rerank"
 
 jobs:
   eval:
@@ -54,9 +59,15 @@ jobs:
       - name: Answer faithfulness eval
         if: env.GROQ_API_KEY != ''
         run: |
+          # Free-tier Groq keys allow ~8K tokens/minute and a daily token budget, so pull requests score
+          # 20 questions; a manual run can choose the size and compare modes (e.g. hybrid,hybrid_rerank).
+          LIMIT="${{ github.event.inputs.answers_limit }}"
+          LIMIT="${LIMIT:-20}"
+          MODES="${{ github.event.inputs.answers_modes }}"
+          MODES="${MODES:-hybrid_rerank}"
           LIMIT_ARG=""
-          if [ -n "${{ github.event.inputs.answers_limit }}" ]; then LIMIT_ARG="--limit ${{ github.event.inputs.answers_limit }}"; fi
-          docspilot eval answers --modes hybrid,hybrid_rerank --sleep 2 $LIMIT_ARG
+          if [ "$LIMIT" != "0" ]; then LIMIT_ARG="--limit $LIMIT"; fi
+          docspilot eval answers --modes "$MODES" $LIMIT_ARG
       - uses: actions/upload-artifact@v4
         if: always()
         with:

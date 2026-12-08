@@ -103,7 +103,7 @@ class AnswerGenerator:
                 base_url=settings.llm_base_url,
                 api_key=settings.llm_api_key,
                 timeout=settings.llm_timeout_s,
-                max_retries=2,
+                max_retries=6,  # free-tier rate limits: the SDK honours Retry-After
             )
         self.client = client
 
@@ -130,6 +130,7 @@ class AnswerGenerator:
                     model=self.settings.llm_model,
                     messages=messages,
                     temperature=self.settings.llm_temperature,
+                    **self.settings.llm_extra_args(),
                     max_tokens=self.settings.max_answer_tokens,
                     response_format={"type": "json_object"},
                 )

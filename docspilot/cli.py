@@ -112,8 +112,10 @@ def cmd_eval(args) -> int:
     settings = get_settings()
     services = _services(settings)
     items = load_golden(args.golden)
-    if args.limit:
-        items = items[: args.limit]
+    if args.limit and args.limit < len(items):
+        # evenly spaced subset, so a small run still covers every topic of the golden set
+        step = len(items) / args.limit
+        items = [items[int(i * step)] for i in range(args.limit)]
     out = Path(args.out)
 
     if args.kind == "retrieval":
@@ -147,12 +149,13 @@ def cmd_eval(args) -> int:
     lines = [
         f"### Answer quality ({len(items)} questions, model `{settings.llm_model}`)",
         "",
-        "| mode | faithfulness | answered | cited | avg latency (s) |",
-        "|---|---|---|---|---|",
+        "| mode | evaluated | faithfulness | answered | cited | avg latency (s) | skipped (provider errors) |",
+        "|---|---|---|---|---|---|---|",
     ]
     for mode, m in report["modes"].items():
         lines.append(
-            f"| {mode} | {m['faithfulness']:.3f} | {m['answered_rate']:.3f} | {m['citation_rate']:.3f} | {m['avg_latency_s']} |"
+            f"| {mode} | {m['evaluated']} | {m['faithfulness']:.3f} | {m['answered_rate']:.3f} | "
+            f"{m['citation_rate']:.3f} | {m['avg_latency_s']} | {m['skipped_provider_errors']} |"
         )
     print("\n".join(lines))
     print(f"report: {path}")
@@ -170,6 +173,9 @@ def _step_summary(lines: list[str]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # model output can contain non-cp1252 characters on Windows
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -214,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--golden", type=Path, default=DEFAULT_GOLDEN)
     e.add_argument("--modes", default=None, help="comma-separated retrieval modes")
     e.add_argument("--k", type=int, default=5)
-    e.add_argument("--limit", type=int)
+    e.add_argument("--limit", type=int, help="evenly spaced subset of N questions")
     e.add_argument("--sleep", type=float, default=0.0, help="seconds between questions (rate limits)")
     e.add_argument("--min-score", type=float, help="exit non-zero below this score for the last mode")
     e.add_argument("--out", default="reports")

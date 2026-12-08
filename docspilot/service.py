@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -13,9 +13,9 @@ from sqlalchemy import inspect
 from .config import Settings
 from .crawler import Crawler
 from .embeddings import Embedder, get_embedder
-from .generator import AnswerGenerator, Citation, Usage
+from .generator import MAX_SOURCE_CHARS, AnswerGenerator, Citation, Usage
 from .indexer import Indexer
-from .retrieval import HybridRetriever, RetrievalResult, get_reranker
+from .retrieval import HybridRetriever, RetrievalResult, RetrievedChunk, get_reranker
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -72,6 +72,27 @@ class Services:
     def indexer(self) -> Indexer:
         return Indexer(self.store, self.embedder, self.crawler, self.settings)
 
+    def expand_context(self, chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Small-to-big context: a short chunk (often a section intro) gets the next chunk of the same
+        page appended, which usually holds the example the intro introduces. Retrieval still ranks
+        small, focused chunks; the generator and the faithfulness judge see the expanded text."""
+        limit = self.settings.expand_below_chars
+        short = [rc.chunk.id for rc in chunks if limit and len(rc.chunk.text) < limit]
+        nxt = self.store.next_chunks(short)
+        present = {rc.chunk.id for rc in chunks}
+        out = []
+        for rc in chunks:
+            follow = nxt.get(rc.chunk.id)
+            if follow is not None and follow.id not in present:
+                extra = follow.text
+                if follow.heading != rc.chunk.heading:
+                    extra = f"{follow.heading}\n\n{extra}"
+                text = f"{rc.chunk.text}\n\n{extra}"[:MAX_SOURCE_CHARS]
+                rc = replace(rc, chunk=replace(rc.chunk, text=text))
+                present.add(follow.id)
+            out.append(rc)
+        return out
+
     def ask(self, question: str, mode: str | None = None, k: int | None = None) -> AskResponse:
         if self.generator is None:
             raise RuntimeError(self.generator_error or "LLM is not configured")
@@ -79,6 +100,7 @@ class Services:
         result = self.retriever.search(
             question, k=k or self.settings.top_k, mode=mode or self.settings.retrieval_mode
         )
+        result = replace(result, chunks=self.expand_context(result.chunks))
         retrieval_ms = round((time.perf_counter() - t0) * 1000, 1)
         gen = self.generator.generate(question, result.chunks)
         timings = {**result.timings_ms, "retrieval_ms": retrieval_ms, "generation_ms": gen.generation_ms}

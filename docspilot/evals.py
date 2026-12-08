@@ -131,13 +131,16 @@ STATEMENTS:
 Respond with JSON: {{"verdicts": [{{"statement": "...", "supported": true}}, ...]}} with one verdict per statement, in order."""
 
 
-def _json_call(client, model: str, prompt: str, schema: type[BaseModel], attempts: int = 3) -> BaseModel:
+def _json_call(
+    client, model: str, prompt: str, schema: type[BaseModel], attempts: int = 3, extra: dict | None = None
+) -> BaseModel:
     last_error: Exception | None = None
     for _ in range(attempts):
         resp = client.chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.0,
+            **(extra or {}),
             response_format={"type": "json_object"},
         )
         text = resp.choices[0].message.content or ""
@@ -150,10 +153,10 @@ def _json_call(client, model: str, prompt: str, schema: type[BaseModel], attempt
 
 
 def faithfulness(
-    client, model: str, question: str, answer: str, contexts: list[str]
+    client, model: str, question: str, answer: str, contexts: list[str], extra: dict | None = None
 ) -> tuple[float | None, list]:
     statements = _json_call(
-        client, model, STATEMENTS_PROMPT.format(question=question, answer=answer), _Statements
+        client, model, STATEMENTS_PROMPT.format(question=question, answer=answer), _Statements, extra=extra
     )
     stmts = [s for s in statements.statements if s.strip()]
     if not stmts:
@@ -161,12 +164,21 @@ def faithfulness(
     context = "\n\n---\n\n".join(contexts)
     numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(stmts, start=1))
     verdicts = _json_call(
-        client, model, VERDICT_PROMPT.format(context=context, statements=numbered), _Verdicts
+        client, model, VERDICT_PROMPT.format(context=context, statements=numbered), _Verdicts, extra=extra
     )
     pairs = [(v.statement, v.supported) for v in verdicts.verdicts[: len(stmts)]]
     if not pairs:
         return None, []
     return sum(ok for _, ok in pairs) / len(pairs), pairs
+
+
+PROVIDER_ERRORS = ("RateLimitError", "APIConnectionError", "APITimeoutError", "InternalServerError")
+
+
+def is_provider_error(error: str | None) -> bool:
+    """True for failures of the LLM provider (rate limits, outages) rather than of the system under test.
+    Such questions are reported as skipped instead of being scored."""
+    return bool(error) and any(e in error for e in PROVIDER_ERRORS)
 
 
 def eval_answers(
@@ -176,7 +188,7 @@ def eval_answers(
     judge_model = services.settings.judge_model or services.settings.llm_model
     report: dict[str, Any] = {"questions": len(items), "judge_model": judge_model, "modes": {}, "records": []}
     for mode in modes:
-        scores, answered, cited, latency, context_hits = [], 0, 0, 0.0, 0
+        scores, answered, cited, latency, context_hits, evaluated, skipped = [], 0, 0, 0.0, 0, 0, 0
         for item in items:
             t0 = time.perf_counter()
             resp = services.ask(item.question, mode=mode, k=k)
@@ -190,6 +202,13 @@ def eval_answers(
                 "citations": [c.url for c in resp.citations],
                 "error": resp.error,
             }
+            if is_provider_error(resp.error):
+                skipped += 1
+                rec["skipped"] = True
+                report["records"].append(rec)
+                print(f"[{mode}] {item.id}: skipped ({resp.error[:120]})", flush=True)
+                continue
+            evaluated += 1
             rel = {norm_url(u) for u in item.relevant}
             if any(norm_url(s.url) in rel for s in resp.sources):
                 context_hits += 1
@@ -198,11 +217,17 @@ def eval_answers(
                 cited += bool(resp.citations)
                 try:
                     score, verdicts = faithfulness(
-                        client, judge_model, item.question, resp.answer, [s.text for s in resp.sources]
+                        client,
+                        judge_model,
+                        item.question,
+                        resp.answer,
+                        [s.text for s in resp.sources],
+                        extra=services.settings.llm_extra_args(),
                     )
                 except Exception as e:  # noqa: BLE001
                     score, verdicts = None, []
                     rec["judge_error"] = str(e)
+                    rec["skipped"] = is_provider_error(f"{e.__class__.__name__}: {e}")
                 rec["faithfulness"] = score
                 rec["verdicts"] = verdicts
                 if score is not None:
@@ -211,7 +236,7 @@ def eval_answers(
             print(f"[{mode}] {item.id}: faithfulness={rec.get('faithfulness')}", flush=True)
             if sleep_s:
                 time.sleep(sleep_s)
-        n = len(items) or 1
+        n = evaluated or 1
         report["modes"][mode] = {
             "faithfulness": round(sum(scores) / len(scores), 4) if scores else 0.0,
             "scored": len(scores),
@@ -219,6 +244,8 @@ def eval_answers(
             "citation_rate": round(cited / answered, 4) if answered else 0.0,
             "context_hit_rate": round(context_hits / n, 4),
             "avg_latency_s": round(latency / n, 2),
+            "evaluated": evaluated,
+            "skipped_provider_errors": skipped,
         }
     return report
 

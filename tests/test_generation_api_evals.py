@@ -37,6 +37,35 @@ def test_ask_returns_answer_with_citations(settings):
     assert prompt.startswith("Sources:") and "[1] " in prompt and "Question: How do I enable CORS?" in prompt
 
 
+def test_expand_context_appends_next_chunk_of_same_page(settings):
+    services = indexed_services(settings)
+    chunks = services.retriever.search("How do I allow other origins with CORS?", k=1, mode="bm25").chunks
+    first = chunks[0].chunk
+    nxt = services.store.next_chunks([first.id]).get(first.id)
+    expanded = services.expand_context(chunks)[0].chunk
+    if nxt is None:
+        assert expanded.text == first.text
+    else:
+        assert expanded.text.startswith(first.text) and nxt.text[:40] in expanded.text
+        assert nxt.page_id == first.page_id
+    # disabled when the threshold is 0
+    services.settings = services.settings.model_copy(update={"expand_below_chars": 0})
+    assert services.expand_context(chunks)[0].chunk.text == first.text
+
+
+def test_next_chunks_follow_page_order(settings):
+    services = indexed_services(settings)
+    records = services.store.all_chunks()
+    by_page: dict[int, list] = {}
+    for r in records:
+        by_page.setdefault(r.page_id, []).append(r)
+    page_chunks = max(by_page.values(), key=len)
+    assert len(page_chunks) >= 2
+    nxt = services.store.next_chunks([c.id for c in page_chunks])
+    assert nxt[page_chunks[0].id].id == page_chunks[1].id
+    assert page_chunks[-1].id not in nxt
+
+
 def test_generator_retries_on_invalid_json(settings):
     services = indexed_services(
         settings, ["Sure! CORS is easy.", '```json\n{"answer": "Use it [1].", "answerable": true}\n```']
@@ -126,3 +155,22 @@ def test_ask_validation(settings, bad):
     services = indexed_services(settings)
     with TestClient(create_app(services)) as client:
         assert client.post("/api/ask", json={"question": bad}).status_code == 422
+
+
+def test_provider_errors_are_skipped(settings):
+    from docspilot.evals import is_provider_error
+
+    assert is_provider_error("LLM request failed: RateLimitError: Error code: 429")
+    assert not is_provider_error("judge returned invalid JSON")
+    items = [GoldenItem(id="t1", question="How do I allow other origins with CORS?", relevant=["x"])]
+    services = indexed_services(settings)
+
+    class Resp:
+        answer, answerable, citations, sources = "", False, [], []
+        error = "LLM request failed: RateLimitError: tokens per day"
+
+    services.ask = lambda *a, **k: Resp()
+    report = eval_answers(services, items, modes=["hybrid"], k=3)
+    m = report["modes"]["hybrid"]
+    assert m["evaluated"] == 0 and m["skipped_provider_errors"] == 1
+    assert report["records"][0]["skipped"]
