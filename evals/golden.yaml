@@ -1,0 +1,280 @@
+# DocsPilot golden set over the FastAPI documentation (source "fastapi" in sources.yaml).
+# Each question lists the documentation page(s) that answer it. Retrieval metrics count a retrieved
+# chunk as relevant when it comes from one of these pages; questions are phrased the way developers
+# ask them rather than copied from headings.
+questions:
+  # ---------------------------------------------------------------- request parameters
+  - id: q01
+    question: How do I make a query parameter optional?
+    relevant: [https://fastapi.tiangolo.com/tutorial/query-params/]
+    reference: "Give the parameter a default value of None (e.g. q: str | None = None)."
+  - id: q02
+    question: How can I restrict a path parameter to a fixed set of allowed values?
+    relevant: [https://fastapi.tiangolo.com/tutorial/path-params/]
+    reference: "Use a str-based Enum subclass as the parameter type."
+  - id: q03
+    question: Why is my /users/me route being matched by /users/{user_id}?
+    relevant: [https://fastapi.tiangolo.com/tutorial/path-params/]
+    reference: "Path operations are evaluated in order; declare /users/me before /users/{user_id}."
+  - id: q04
+    question: How do I capture a whole file path like /files/home/johndoe/myfile.txt in one path parameter?
+    relevant: [https://fastapi.tiangolo.com/tutorial/path-params/]
+    reference: "Use the :path convertor, e.g. /files/{file_path:path}."
+  - id: q05
+    question: How do I validate that a query string is at most 50 characters long?
+    relevant: [https://fastapi.tiangolo.com/tutorial/query-params-str-validations/]
+    reference: "Use Annotated[str | None, Query(max_length=50)]."
+  - id: q06
+    question: How can a query parameter accept a list of values like ?q=foo&q=bar?
+    relevant: [https://fastapi.tiangolo.com/tutorial/query-params-str-validations/]
+    reference: "Declare it as list[str] with Query()."
+  - id: q07
+    question: How do I use a query parameter name that isn't a valid Python identifier, like item-query?
+    relevant: [https://fastapi.tiangolo.com/tutorial/query-params-str-validations/]
+    reference: "Use Query(alias=\"item-query\")."
+  - id: q08
+    question: How do I require a numeric path parameter to be greater than zero and at most 1000?
+    relevant: [https://fastapi.tiangolo.com/tutorial/path-params-numeric-validations/]
+    reference: "Use Path(gt=0, le=1000)."
+  - id: q09
+    question: How do I read a request header such as User-Agent in my endpoint?
+    relevant: [https://fastapi.tiangolo.com/tutorial/header-params/]
+    reference: "Declare a parameter with Header(); underscores are converted to hyphens."
+  - id: q10
+    question: How do I read a cookie value in a path operation?
+    relevant: [https://fastapi.tiangolo.com/tutorial/cookie-params/]
+  - id: q11
+    question: Can I group several query parameters into a single Pydantic model and reject unknown ones?
+    relevant: [https://fastapi.tiangolo.com/tutorial/query-param-models/]
+    reference: "Use a Pydantic model with Query() and model_config = {\"extra\": \"forbid\"}."
+
+  # ---------------------------------------------------------------- bodies and models
+  - id: q12
+    question: How do I accept a JSON request body in a POST endpoint?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body/]
+    reference: "Declare a parameter typed with a Pydantic BaseModel subclass."
+  - id: q13
+    question: How do I receive two different models in the same request body?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body-multiple-params/]
+  - id: q14
+    question: How can I force a single body model to be nested under a key in the JSON?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body-multiple-params/]
+    reference: "Use Body(embed=True)."
+  - id: q15
+    question: How do I add validation and a description to a field inside a Pydantic model?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body-fields/]
+    reference: "Use pydantic.Field with constraints and description."
+  - id: q16
+    question: How do I declare a body field that is a list of nested objects?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body-nested-models/]
+  - id: q17
+    question: How do I add example data that shows up in the API docs for a model?
+    relevant: [https://fastapi.tiangolo.com/tutorial/schema-extra-example/]
+  - id: q18
+    question: How do I do a partial update with PATCH so that fields not sent are left unchanged?
+    relevant: [https://fastapi.tiangolo.com/tutorial/body-updates/]
+    reference: "Use model_dump(exclude_unset=True) and model_copy(update=...)."
+  - id: q19
+    question: How do I use separate input and output models so the password is never returned?
+    relevant: [https://fastapi.tiangolo.com/tutorial/extra-models/, https://fastapi.tiangolo.com/tutorial/response-model/]
+  - id: q20
+    question: Which special data types like UUID, datetime and timedelta are supported in parameters?
+    relevant: [https://fastapi.tiangolo.com/tutorial/extra-data-types/]
+
+  # ---------------------------------------------------------------- responses
+  - id: q21
+    question: How do I filter the response so that only fields declared in an output model are returned?
+    relevant: [https://fastapi.tiangolo.com/tutorial/response-model/]
+  - id: q22
+    question: How can I omit fields that were never set from the JSON response?
+    relevant: [https://fastapi.tiangolo.com/tutorial/response-model/]
+    reference: "response_model_exclude_unset=True."
+  - id: q23
+    question: How do I return HTTP 201 instead of 200 when creating an item?
+    relevant: [https://fastapi.tiangolo.com/tutorial/response-status-code/]
+    reference: "status_code=201 (or status.HTTP_201_CREATED) in the decorator."
+  - id: q24
+    question: How do I change the status code dynamically inside the endpoint depending on the situation?
+    relevant: [https://fastapi.tiangolo.com/advanced/response-change-status-code/]
+    reference: "Declare a Response parameter and set response.status_code."
+  - id: q25
+    question: How do I set a cookie on the response?
+    relevant: [https://fastapi.tiangolo.com/advanced/response-cookies/]
+  - id: q26
+    question: How can I add a custom header to a response?
+    relevant: [https://fastapi.tiangolo.com/advanced/response-headers/]
+  - id: q27
+    question: How do I return an HTML page instead of JSON?
+    relevant: [https://fastapi.tiangolo.com/advanced/custom-response/]
+    reference: "Use HTMLResponse (response_class=HTMLResponse)."
+  - id: q28
+    question: How do I stream a large file or generated data to the client?
+    relevant: [https://fastapi.tiangolo.com/advanced/custom-response/, https://fastapi.tiangolo.com/advanced/stream-data/]
+  - id: q29
+    question: How do I send server-sent events to the browser?
+    relevant: [https://fastapi.tiangolo.com/tutorial/server-sent-events/]
+  - id: q30
+    question: How do I convert a Pydantic model with a datetime into something json.dumps can handle?
+    relevant: [https://fastapi.tiangolo.com/tutorial/encoder/]
+    reference: "Use jsonable_encoder."
+  - id: q31
+    question: How do I document additional responses like a 404 with its own model in OpenAPI?
+    relevant: [https://fastapi.tiangolo.com/advanced/additional-responses/]
+
+  # ---------------------------------------------------------------- errors
+  - id: q32
+    question: How do I return a 404 error when an item doesn't exist?
+    relevant: [https://fastapi.tiangolo.com/tutorial/handling-errors/]
+    reference: "raise HTTPException(status_code=404, detail=\"Item not found\")."
+  - id: q33
+    question: How can I customize the response returned for request validation errors?
+    relevant: [https://fastapi.tiangolo.com/tutorial/handling-errors/]
+    reference: "Override the RequestValidationError exception handler."
+  - id: q34
+    question: How do I register a handler for my own custom exception class?
+    relevant: [https://fastapi.tiangolo.com/tutorial/handling-errors/]
+    reference: "Use @app.exception_handler(MyException)."
+
+  # ---------------------------------------------------------------- dependencies
+  - id: q35
+    question: What is dependency injection in FastAPI and how do I share common query parameters between endpoints?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/]
+  - id: q36
+    question: Can I use a class instead of a function as a dependency?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/classes-as-dependencies/]
+  - id: q37
+    question: How do I open a database session per request and make sure it is closed afterwards?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/]
+    reference: "Use a dependency with yield and close the session after the yield (in finally)."
+  - id: q38
+    question: How do I run a dependency for every endpoint in the app, like checking an API token?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/global-dependencies/]
+    reference: "FastAPI(dependencies=[Depends(...)])."
+  - id: q39
+    question: How do I run a dependency in a path operation when I don't need its return value?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-in-path-operation-decorators/]
+    reference: "Pass it in the decorator's dependencies list."
+  - id: q40
+    question: Is a dependency called multiple times if several sub-dependencies use it in the same request?
+    relevant: [https://fastapi.tiangolo.com/tutorial/dependencies/sub-dependencies/]
+    reference: "No, the value is cached per request unless use_cache=False."
+  - id: q41
+    question: How do I replace a dependency with a mock in my tests?
+    relevant: [https://fastapi.tiangolo.com/advanced/testing-dependencies/]
+    reference: "app.dependency_overrides[original] = override."
+  - id: q42
+    question: How do I create a dependency that takes configuration parameters, like a checker for a fixed phrase?
+    relevant: [https://fastapi.tiangolo.com/advanced/advanced-dependencies/]
+    reference: "Use a callable class instance with __call__."
+
+  # ---------------------------------------------------------------- security
+  - id: q43
+    question: How do I implement username and password login that returns a bearer token?
+    relevant: [https://fastapi.tiangolo.com/tutorial/security/simple-oauth2/, https://fastapi.tiangolo.com/tutorial/security/first-steps/]
+    reference: "Use OAuth2PasswordRequestForm in a /token endpoint and OAuth2PasswordBearer."
+  - id: q44
+    question: How do I hash passwords and issue JWT access tokens?
+    relevant: [https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/]
+  - id: q45
+    question: How do I get the currently logged-in user inside an endpoint?
+    relevant: [https://fastapi.tiangolo.com/tutorial/security/get-current-user/]
+  - id: q46
+    question: How do I protect an endpoint with HTTP Basic authentication?
+    relevant: [https://fastapi.tiangolo.com/advanced/security/http-basic-auth/]
+    reference: "Use HTTPBasic and compare credentials with secrets.compare_digest."
+  - id: q47
+    question: How do I restrict endpoints to tokens that have specific OAuth2 scopes?
+    relevant: [https://fastapi.tiangolo.com/advanced/security/oauth2-scopes/]
+    reference: "Use Security(..., scopes=[...]) and SecurityScopes."
+
+  # ---------------------------------------------------------------- app structure, middleware, lifecycle
+  - id: q48
+    question: How do I split my application into multiple files with routers?
+    relevant: [https://fastapi.tiangolo.com/tutorial/bigger-applications/]
+    reference: "Use APIRouter and app.include_router with prefix, tags, dependencies."
+  - id: q49
+    question: How do I allow my React frontend on another domain to call the API?
+    relevant: [https://fastapi.tiangolo.com/tutorial/cors/]
+    reference: "Add CORSMiddleware with allow_origins."
+  - id: q50
+    question: How do I write a middleware that measures how long each request takes?
+    relevant: [https://fastapi.tiangolo.com/tutorial/middleware/]
+    reference: "@app.middleware('http') and add an X-Process-Time header."
+  - id: q51
+    question: How do I compress responses with gzip?
+    relevant: [https://fastapi.tiangolo.com/advanced/middleware/]
+    reference: "GZipMiddleware."
+  - id: q52
+    question: How can I load a machine learning model once when the app starts and release it on shutdown?
+    relevant: [https://fastapi.tiangolo.com/advanced/events/]
+    reference: "Use a lifespan async context manager passed to FastAPI(lifespan=...)."
+  - id: q53
+    question: How do I run a function after returning the response, like sending an email notification?
+    relevant: [https://fastapi.tiangolo.com/tutorial/background-tasks/]
+    reference: "Use BackgroundTasks.add_task."
+  - id: q54
+    question: How do I serve a folder of static files such as images and CSS?
+    relevant: [https://fastapi.tiangolo.com/tutorial/static-files/]
+    reference: "app.mount(\"/static\", StaticFiles(directory=\"static\"), name=\"static\")."
+  - id: q55
+    question: How do I read configuration and secrets from environment variables or a .env file?
+    relevant: [https://fastapi.tiangolo.com/advanced/settings/]
+    reference: "Use pydantic-settings BaseSettings."
+  - id: q56
+    question: How do I mount a Flask app inside my FastAPI application?
+    relevant: [https://fastapi.tiangolo.com/advanced/wsgi/]
+    reference: "WSGIMiddleware."
+  - id: q57
+    question: How do I set the API title, version and description shown in the docs?
+    relevant: [https://fastapi.tiangolo.com/tutorial/metadata/]
+
+  # ---------------------------------------------------------------- files, forms, websockets
+  - id: q58
+    question: How do I accept a file upload?
+    relevant: [https://fastapi.tiangolo.com/tutorial/request-files/]
+    reference: "Use UploadFile (or bytes with File())."
+  - id: q59
+    question: How do I receive HTML form fields instead of JSON?
+    relevant: [https://fastapi.tiangolo.com/tutorial/request-forms/]
+    reference: "Use Form() parameters; requires python-multipart."
+  - id: q60
+    question: How do I create a WebSocket endpoint and handle clients disconnecting?
+    relevant: [https://fastapi.tiangolo.com/advanced/websockets/]
+    reference: "@app.websocket and catch WebSocketDisconnect."
+
+  # ---------------------------------------------------------------- testing, docs, deployment
+  - id: q61
+    question: How do I write tests for my API endpoints with pytest?
+    relevant: [https://fastapi.tiangolo.com/tutorial/testing/]
+    reference: "Use TestClient from fastapi.testclient."
+  - id: q62
+    question: How do I test async code or call async database functions inside my tests?
+    relevant: [https://fastapi.tiangolo.com/advanced/async-tests/]
+    reference: "Use pytest.mark.anyio with httpx.AsyncClient and ASGITransport."
+  - id: q63
+    question: How do I test WebSocket endpoints?
+    relevant: [https://fastapi.tiangolo.com/advanced/testing-websockets/]
+  - id: q64
+    question: How do I hide the interactive docs in production?
+    relevant: [https://fastapi.tiangolo.com/how-to/conditional-openapi/]
+    reference: "Set openapi_url=None (e.g. from a setting)."
+  - id: q65
+    question: How do I build a Docker image for a FastAPI app?
+    relevant: [https://fastapi.tiangolo.com/deployment/docker/]
+  - id: q66
+    question: How do I run several worker processes in production?
+    relevant: [https://fastapi.tiangolo.com/deployment/server-workers/]
+    reference: "fastapi run --workers 4 (or uvicorn --workers)."
+  - id: q67
+    question: My app runs behind a proxy under a /api/v1 path prefix and the docs break. How do I fix it?
+    relevant: [https://fastapi.tiangolo.com/advanced/behind-a-proxy/]
+    reference: "Set root_path."
+  - id: q68
+    question: Should I define my path operation functions with async def or plain def?
+    relevant: [https://fastapi.tiangolo.com/async/]
+  - id: q69
+    question: How do I generate a TypeScript client from my API's OpenAPI schema?
+    relevant: [https://fastapi.tiangolo.com/advanced/generate-clients/]
+  - id: q70
+    question: How do I store and query data in a SQL database with SQLModel?
+    relevant: [https://fastapi.tiangolo.com/tutorial/sql-databases/]

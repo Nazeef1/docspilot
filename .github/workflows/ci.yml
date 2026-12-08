@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docspilot
+          POSTGRES_PASSWORD: docspilot
+          POSTGRES_DB: docspilot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docspilot" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # enables tests/test_postgres.py (indexing + HNSW search on real pgvector)
+      DOCSPILOT_TEST_PG_URL: postgresql+psycopg://docspilot:docspilot@localhost:5432/docspilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t docspilot:ci .

@@ -1,0 +1,31 @@
+# Documentation sources indexed by `docspilot index`. Re-run it (or the scheduler) to refresh:
+# unchanged pages are skipped and only changed chunks are re-embedded.
+sources:
+  - name: fastapi
+    type: web
+    sitemap: https://fastapi.tiangolo.com/sitemap.xml
+    include_prefixes: ["https://fastapi.tiangolo.com/"]
+    exclude_patterns:
+      # translations, changelogs and community pages are not useful answer sources
+      - "fastapi\\.tiangolo\\.com/(az|bn|de|em|es|fa|fr|he|hu|id|it|ja|ko|nl|pl|pt|ru|tr|uk|ur|vi|yo|zh|zh-hant|zh-hans)/"
+      - "/(release-notes|fastapi-people|external-links|newsletter|management|management-tasks|translation-banner|translations|_llm-test)/"
+    content_selector: article
+    remove_selectors:
+      - "details:-soup-contains('AI coding agents')"  # banner repeated on every page
+    max_pages: 400
+
+  - name: pydantic
+    type: web
+    sitemap: https://docs.pydantic.dev/latest/sitemap.xml
+    include_prefixes: ["https://docs.pydantic.dev/latest/"]
+    exclude_patterns:
+      - "/latest/(api/pydantic_core_schema|changelog|integrations/.+)/"
+    content_selector: article
+    max_pages: 250
+    enabled: false  # enable to add a second library (and a lot more distractors) to the index
+
+  # Local markdown or HTML files work too, e.g. your own project's docs:
+  # - name: my-project
+  #   type: local
+  #   path: ./docs
+  #   base_url: https://example.com/docs/

@@ -1,0 +1,15 @@
+<html><head><title>Deployment - Tiny</title></head>
+<body>
+<nav>Home | Docs | Blog</nav>
+<article>
+<h1 id="deployment">Deployment<a class="headerlink" href="#deployment">¶</a></h1>
+<p>Run the app with an ASGI server such as <code>uvicorn</code>.</p>
+<h2 id="workers">Workers</h2>
+<p>Use several worker processes to use all CPU cores: <code>uvicorn main:app --workers 4</code>.</p>
+<h2 id="docker">Docker</h2>
+<pre><code>FROM python:3.12-slim
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0"]
+</code></pre>
+</article>
+<footer>Copyright</footer>
+</body></html>

@@ -1,0 +1,45 @@
+x-app: &app
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DOCSPILOT_DATABASE_URL: postgresql+psycopg://docspilot:docspilot@db:5432/docspilot
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: docspilot
+      POSTGRES_PASSWORD: docspilot
+      POSTGRES_DB: docspilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docspilot -d docspilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Builds the index on first start, then re-crawls every night at 02:00 UTC.
+  # Unchanged pages are skipped and only changed chunks are re-embedded.
+  indexer:
+    <<: *app
+    command: ["docspilot", "schedule", "--at", "02:00", "--run-now"]
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

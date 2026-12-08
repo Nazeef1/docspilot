@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocsPilot</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+  :root { --bg:#0e1013; --panel:#16191f; --line:#252a33; --text:#e7e9ee; --muted:#98a1b0; --accent:#7cc4a4; --cite:#f0b86e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  form { display:flex; gap:8px; }
+  input, select { padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:15px; }
+  input { flex:1; }
+  button { padding:12px 18px; border:0; border-radius:10px; background:var(--accent); color:#0b1712; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 26px; }
+  .chip { border:1px solid var(--line); background:var(--panel); color:var(--muted); border-radius:999px; padding:6px 10px; font-size:13px; cursor:pointer; }
+  .chip:hover { color:var(--text); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .answer p:first-child { margin-top:0; }
+  .answer pre { background:#0b0d10; padding:12px; border-radius:8px; overflow:auto; }
+  .answer code { font-family: ui-monospace, Consolas, monospace; font-size:13px; }
+  a { color:var(--accent); }
+  .cite { color:var(--cite); text-decoration:none; font-size:12px; vertical-align:super; padding:0 1px; }
+  .src { padding:10px 0; border-top:1px solid var(--line); }
+  .src:first-of-type { border-top:0; }
+  .src .head { display:flex; gap:8px; align-items:baseline; }
+  .src .n { color:var(--cite); font-weight:700; min-width:26px; }
+  .src .text { color:var(--muted); font-size:13px; margin:6px 0 0 34px; white-space:pre-wrap; max-height:7.5em; overflow:hidden; }
+  .src.uncited .n { color:var(--muted); }
+  .meta { color:var(--muted); font-size:12px; }
+  .warn { border-color:#7a5b2a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DocsPilot</h1>
+  <p class="sub">Ask about the indexed developer documentation. Answers cite their sources inline.</p>
+  <form id="f">
+    <input id="q" placeholder="e.g. How do I return a custom status code?" autocomplete="off" required>
+    <select id="mode" title="retrieval mode">
+      <option value="hybrid_rerank">hybrid + rerank</option>
+      <option value="hybrid">hybrid</option>
+      <option value="dense">dense</option>
+      <option value="bm25">bm25</option>
+    </select>
+    <button id="go">Ask</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <div id="out"></div>
+  <p class="meta" id="status"></p>
+</main>
+<script>
+const examples = [
+  "How do I declare an optional query parameter?",
+  "How can I run code on application startup and shutdown?",
+  "How do I add CORS to my app?",
+  "What is the difference between Depends and Security?",
+  "How do I upload a file?",
+  "How do I test a WebSocket endpoint?"
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+examples.forEach(e => { const c = document.createElement("span"); c.className = "chip"; c.textContent = e; c.onclick = () => { $("q").value = e; ask(); }; $("chips").appendChild(c); });
+$("f").onsubmit = (ev) => { ev.preventDefault(); ask(); };
+
+fetch("/health").then(r => r.json()).then(h => {
+  $("status").textContent = `${h.index.pages} pages · ${h.index.chunks} chunks indexed · ${h.embedder}` + (h.reranker ? ` · ${h.reranker}` : "");
+}).catch(() => {});
+
+async function ask() {
+  const question = $("q").value.trim();
+  if (!question) return;
+  $("go").disabled = true; $("go").textContent = "Searching…"; $("out").innerHTML = "";
+  try {
+    const r = await fetch("/api/ask", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ question, mode: $("mode").value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail));
+    render(d);
+  } catch (e) {
+    $("out").innerHTML = `<div class="card warn"><h2>Error</h2>${esc(e.message)}</div>`;
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Ask";
+  }
+}
+
+function render(d) {
+  const html = DOMPurify.sanitize(marked.parse(d.answer || d.error || ""));
+  const linked = html.replace(/\[(\d+)\]/g, (m, n) => {
+    const s = d.sources[Number(n) - 1];
+    return s ? `<a class="cite" href="${esc(s.url)}" target="_blank" title="${esc(s.heading)}">[${n}]</a>` : m;
+  });
+  const sources = d.sources.map(s => `
+    <div class="src ${s.cited ? "" : "uncited"}">
+      <div class="head"><span class="n">[${s.id}]</span><a href="${esc(s.url)}" target="_blank">${esc(s.heading)}</a></div>
+      <div class="text">${esc(s.text)}</div>
+    </div>`).join("");
+  const t = d.timings_ms;
+  $("out").innerHTML =
+    `<div class="card ${d.answerable ? "" : "warn"}"><h2>Answer</h2><div class="answer">${linked}</div></div>` +
+    `<div class="card"><h2>Sources (${d.mode})</h2>${sources || "<span class='meta'>none</span>"}</div>` +
+    `<p class="meta">retrieval ${t.retrieval_ms ?? "-"} ms` + (t.rerank_ms ? ` (rerank ${t.rerank_ms} ms)` : "") +
+    ` · generation ${t.generation_ms ?? "-"} ms · ${d.usage.prompt_tokens + d.usage.completion_tokens} tokens</p>`;
+}
+</script>
+</body>
+</html>
